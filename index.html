@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f5132">
+  <meta name="description" content="דירוגי DUPR, היסטוריית משחקים והשפעת כל משחק על הדירוג – מועדון פיקלבול כפר הרואה">
+  <title>מועדון פיקלבול כפר הרואה – דירוג DUPR</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f5132'/%3E%3Cg transform='rotate(-25 26 30)'%3E%3Crect x='13' y='6' width='27' height='34' rx='9' fill='%23f8faf9' stroke='%230b3d26' stroke-width='2'/%3E%3Crect x='22' y='39' width='9' height='17' rx='3' fill='%23d9a066' stroke='%230b3d26' stroke-width='2'/%3E%3C/g%3E%3Ccircle cx='45' cy='44' r='13' fill='%23facc15' stroke='%23a16207' stroke-width='1.5'/%3E%3Cg fill='%23a16207'%3E%3Ccircle cx='45' cy='44' r='2'/%3E%3Ccircle cx='45' cy='36.5' r='1.8'/%3E%3Ccircle cx='45' cy='51.5' r='1.8'/%3E%3Ccircle cx='37.5' cy='44' r='1.8'/%3E%3Ccircle cx='52.5' cy='44' r='1.8'/%3E%3Ccircle cx='39.8' cy='38.8' r='1.7'/%3E%3Ccircle cx='50.2' cy='38.8' r='1.7'/%3E%3Ccircle cx='39.8' cy='49.2' r='1.7'/%3E%3Ccircle cx='50.2' cy='49.2' r='1.7'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 72 72" width="64" height="64" role="img" aria-label="מחבט פיקלבול וכדור פיקלבול צהוב מחורר">
+          <g transform="rotate(-22 30 34)">
+            <rect x="14" y="4" width="32" height="41" rx="11" fill="#f8faf9" stroke="#0b3d26" stroke-width="2.5"/>
+            <path d="M20 12h20M20 18h20M20 24h20" stroke="#d1e7dd" stroke-width="1.6" stroke-linecap="round"/>
+            <rect x="25" y="44" width="10" height="20" rx="3.5" fill="#c98b52" stroke="#0b3d26" stroke-width="2.5"/>
+            <path d="M26.5 49h7M26.5 54h7M26.5 59h7" stroke="#8a5a2b" stroke-width="1.4" stroke-linecap="round"/>
+          </g>
+          <circle cx="51" cy="50" r="15" fill="#facc15" stroke="#a16207" stroke-width="1.8"/>
+          <g fill="#a16207">
+            <circle cx="51" cy="50" r="2.3"/>
+            <circle cx="51" cy="41.5" r="2.1"/>
+            <circle cx="51" cy="58.5" r="2.1"/>
+            <circle cx="42.5" cy="50" r="2.1"/>
+            <circle cx="59.5" cy="50" r="2.1"/>
+            <circle cx="45" cy="44" r="2"/>
+            <circle cx="57" cy="44" r="2"/>
+            <circle cx="45" cy="56" r="2"/>
+            <circle cx="57" cy="56" r="2"/>
+          </g>
+          <ellipse cx="45.5" cy="43" rx="3" ry="1.8" fill="#fff" opacity=".45" transform="rotate(-35 45.5 43)"/>
+        </svg>
+      </div>
+      <div class="header-text">
+        <p class="eyebrow">Kfar Haroe Pickleball Club</p>
+        <h1 id="club-title">מועדון פיקלבול כפר הרואה</h1>
+        <p class="subtitle">דירוג DUPR זוגות · היסטוריית משחקים · השפעת כל משחק על הדירוג</p>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-bar" aria-label="ניווט ראשי">
+    <div class="container">
+      <div class="tabs" role="tablist">
+        <button class="tab active" role="tab" id="tab-standings" aria-controls="panel-standings" aria-selected="true" data-tab="standings">
+          <span class="tab-icon" aria-hidden="true">🏆</span><span>דירוג נוכחי</span>
+        </button>
+        <button class="tab" role="tab" id="tab-matches" aria-controls="panel-matches" aria-selected="false" data-tab="matches">
+          <span class="tab-icon" aria-hidden="true">📋</span><span>משחקים והשפעה</span>
+        </button>
+        <button class="tab" role="tab" id="tab-trends" aria-controls="panel-trends" aria-selected="false" data-tab="trends">
+          <span class="tab-icon" aria-hidden="true">📈</span><span>מגמות ומשמעות</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container main">
+    <div id="status" class="status" role="status">טוען נתונים…</div>
+
+    <section class="panel" id="panel-standings" role="tabpanel" aria-labelledby="tab-standings">
+      <div class="kpi-strip" id="kpi-strip"></div>
+      <div class="section-head">
+        <h2>דירוג שחקני המועדון</h2>
+        <p class="hint">ממוין לפי דירוג DUPR זוגות נוכחי · לחצו על שחקן לצפייה בכל המשחקים שלו</p>
+      </div>
+      <div class="standings" id="standings-list"></div>
+    </section>
+
+    <section class="panel" id="panel-matches" role="tabpanel" aria-labelledby="tab-matches" hidden>
+      <div id="filter-banner" class="filter-banner" hidden></div>
+      <div class="filters card">
+        <div class="filter-row">
+          <span class="filter-label">שחקנים פעילים:</span>
+          <div class="chips" id="player-chips"></div>
+        </div>
+        <div class="filter-row selects">
+          <label class="select-wrap">
+            <span>שחקן</span>
+            <select id="player-select" aria-label="סינון לפי שחקן"></select>
+          </label>
+          <label class="select-wrap">
+            <span>חודש</span>
+            <select id="month-select" aria-label="סינון לפי חודש"></select>
+          </label>
+          <div class="match-counter" id="match-counter" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="matches" id="matches-list"></div>
+    </section>
+
+    <section class="panel" id="panel-trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
+      <div class="section-head"><h2>הישגי התקופה</h2></div>
+      <div class="highlights" id="highlights"></div>
+
+      <div class="section-head"><h2>שינוי דירוג מצטבר – שחקנים פעילים</h2>
+        <p class="hint">סכום השפעות הדירוג של כל שחקן לאורך המשחקים בתקופה (מתחיל ב־0)</p></div>
+      <div class="card chart-card">
+        <div class="chart-wrap" id="chart-all"></div>
+        <div class="legend" id="legend-all"></div>
+      </div>
+
+      <div class="section-head"><h2>התקדמות שחקן משחק אחר משחק</h2></div>
+      <div class="card chart-card">
+        <label class="select-wrap inline">
+          <span>בחרו שחקן</span>
+          <select id="trend-player-select" aria-label="בחירת שחקן לגרף התקדמות"></select>
+        </label>
+        <div class="player-trend-summary" id="player-trend-summary"></div>
+        <div class="chart-wrap" id="chart-player"></div>
+        <div class="progression" id="progression-list"></div>
+      </div>
+
+      <div class="section-head"><h2>מה זה DUPR?</h2></div>
+      <div class="explainer" id="explainer"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>הנתונים מבוססים על דירוגי DUPR של מועדון כפר הרואה (מזהה מועדון <bdi>4358185670</bdi>).</p>
+      <p class="muted" id="footer-updated"></p>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
