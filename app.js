@@ -20,6 +20,7 @@
     chrono: [],       // oldest first
     years: [],
     year: "",         // "" = כל השנים (shared by דירוג / משחקים / מגמות)
+    scope: "all",     // "all" = כל המשחקים | "club" = מועדון בלבד
     vstats: new Map(),// stats for the selected year
     filterPlayer: "",
     filterMonth: "",
@@ -102,17 +103,28 @@
       return Object.assign({}, m, {
         _order: i,
         matchType: isSingles ? "singles" : "doubles",
+        isClubMatch: m.isClubMatch !== false,
         winners: (m.winners || []).map(hebName),
         losers: (m.losers || []).map(hebName)
       });
     });
     state.matches = raw.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a._order - b._order));
     state.chrono = raw.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b._order - a._order));
-    state.years = Array.from(new Set(state.matches.map((m) => yearOf(m.date)))).sort().reverse();
+    state.years = Array.from(new Set(scopedMatches().map((m) => yearOf(m.date)))).sort().reverse();
   }
 
+  function inScope(m) { return state.scope === "club" ? !!m.isClubMatch : true; }
+  function scopedMatches() { return state.matches.filter(inScope); }
   function matchesInYear(year) {
-    return year ? state.matches.filter((m) => yearOf(m.date) === year) : state.matches;
+    const src = scopedMatches();
+    return year ? src.filter((m) => yearOf(m.date) === year) : src;
+  }
+  function scopeLabel() { return state.scope === "club" ? "מועדון בלבד" : "כל המשחקים"; }
+  function refreshView() {
+    state.years = Array.from(new Set(scopedMatches().map((m) => yearOf(m.date)))).sort().reverse();
+    if (state.year && !state.years.includes(state.year)) state.year = "";
+    if (state.filterMonth && state.year && state.filterMonth.slice(0, 4) !== state.year) state.filterMonth = "";
+    state.vstats = computeStats(state.year);
   }
 
   function getImpact(m, name) {
@@ -125,7 +137,7 @@
   function computeStats(year) {
     const stats = new Map();
     state.members.forEach((m) => stats.set(m.hebrewName, newStat()));
-    const chrono = year ? state.chrono.filter((m) => yearOf(m.date) === year) : state.chrono;
+    const chrono = state.chrono.filter((m) => inScope(m) && (!year || yearOf(m.date) === year));
     const add = (name, won, match, opponents, partners) => {
       if (!stats.has(name)) stats.set(name, newStat());
       const s = stats.get(name);
@@ -159,9 +171,15 @@
   /* ---------- Year filter ---------- */
   function renderYearFilters() {
     const inYear = matchesInYear(state.year);
+    const scoped = scopedMatches();
+    document.querySelectorAll(".scope-btn").forEach((b) => {
+      const on = b.dataset.scope === state.scope;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
     document.querySelectorAll(".year-filter").forEach((box) => {
       const pills = box.querySelector(".year-pills");
-      const opts = [{ v: "", l: "כל השנים", n: state.matches.length }].concat(
+      const opts = [{ v: "", l: "כל השנים", n: scoped.length }].concat(
         state.years.map((y) => ({ v: y, l: y, n: matchesInYear(y).length })));
       pills.innerHTML = opts.map((o) =>
         '<button type="button" class="ypill' + (o.v === state.year ? " active" : "") + '" data-year="' + esc(o.v) +
@@ -178,11 +196,26 @@
     });
   }
 
+  function setScope(scope) {
+    const sc = scope === "club" ? "club" : "all";
+    if (sc === state.scope) return;
+    state.scope = sc;
+    state.visibleCount = PAGE;
+    refreshView();
+    renderYearFilters();
+    renderKpis();
+    renderStandings();
+    refreshMonthOptions();
+    renderMatches();
+    renderTrendPlayerOptions();
+    renderHighlights();
+    if (state.tab === "trends") renderCharts();
+  }
+
   function setYear(year) {
     state.year = year || "";
-    if (state.filterMonth && state.year && state.filterMonth.slice(0, 4) !== state.year) state.filterMonth = "";
     state.visibleCount = PAGE;
-    state.vstats = computeStats(state.year);
+    refreshView();
     renderYearFilters();
     renderKpis();
     renderStandings();
@@ -219,7 +252,7 @@
     const period = inYear.length ? fmtDate(ds[0]) + " – " + fmtDate(ds[ds.length - 1]) : "—";
     const items = [
       { v: state.members.length, l: "שחקנים במועדון", a: false },
-      { v: inYear.length, l: "משחקי מועדון · " + yearLabel(), a: true, sub: singles ? "כולל " + singles + " יחידים" : "" },
+      { v: inYear.length, l: (state.scope === "club" ? "משחקי מועדון" : "משחקים") + " · " + yearLabel(), a: true, sub: singles ? "כולל " + singles + " יחידים" : "" },
       { v: upd, l: "עדכון אחרון", a: false },
       { v: period, l: "טווח תאריכים · " + yearLabel(), a: true, small: true, ltr: true }
     ];
@@ -243,36 +276,67 @@
     const w = Array.isArray(o) ? o[0] : o.wins;
     const l = Array.isArray(o) ? o[1] : o.losses;
     if (w == null || l == null) return "";
-    return '<span class="pc-overall">סה״כ ב-DUPR (כולל מחוץ למועדון): <b>' + esc(w) + "</b> ניצ׳ · <b>" + esc(l) + "</b> הפס׳</span>";
+    return '<span class="pc-overall">מאזן זוגות רשמי ב־DUPR: <b>' + esc(w) + "</b> ניצחונות · <b>" + esc(l) + "</b> הפסדים</span>";
+  }
+
+  function lastMatchDate(m) {
+    if (state.year) {
+      // latest match of this player within the selected year + scope
+      const h = statOf(m.hebrewName).history;
+      return h.length ? h[h.length - 1].date : null;
+    }
+    const sc = state.scope === "club";
+    if (sc && m.lastClubMatchDate) return m.lastClubMatchDate;
+    if (!sc && m.lastMatchDate) return m.lastMatchDate;
+    const mine = scopedMatches().filter((x) => matchHasPlayer(x, m.hebrewName));
+    return mine.length ? mine[0].date : null;
   }
 
   function renderStandings() {
     const list = rankedMembers();
-    const scope = state.year ? "במועדון · " + state.year : "במועדון · כל השנים";
+    const viewLabel = scopeLabel() + " · " + (state.year || "כל השנים");
     $("#standings-list").innerHTML = list.map((m, i) => {
       const s = statOf(m.hebrewName);
       const rankCls = i === 0 ? " gold" : i === 1 ? " silver" : i === 2 ? " bronze" : "";
       const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
       const played = s.games > 0;
       const winPct = played ? Math.round((s.w / s.games) * 100) + "%" : "—";
-      const record = played
-        ? '<span class="wl"><b>' + s.w + "</b> " + (s.w === 1 ? "ניצחון" : "ניצחונות") + ' <span class="dot">·</span> <b>' + s.l + "</b> " + (s.l === 1 ? "הפסד" : "הפסדים") + "</span>"
-        : "—";
+      const last = lastMatchDate(m);
+      let lastHtml;
+      if (last) {
+        lastHtml = '<span class="pc-last"><span class="pl-k">משחק אחרון:</span> <bdi class="pl-d">' + fmtDate(last) + "</bdi></span>";
+      } else {
+        const overallLast = (state.scope === "club" ? m.lastClubMatchDate : m.lastMatchDate) || null;
+        lastHtml = '<span class="pc-last none"><span class="pl-k">אין משחקים ב־' + esc(state.year || "") + "</span>" +
+          (overallLast ? ' <span class="pl-sub">(משחק אחרון: <bdi class="pl-d">' + fmtDate(overallLast) + "</bdi>)</span>" : "") + "</span>";
+      }
       const singles = m.singles != null && m.singles !== "" ?
         '<span class="badge singles">יחידים ' + rating3(m.singles) + "</span>" : "";
       return '<button type="button" class="player-card' + (i < 3 ? " top" : "") + '" data-player="' + esc(m.hebrewName) +
-        '" aria-label="' + esc(m.hebrewName) + " – " + s.w + " ניצחונות, " + s.l + ' הפסדים – הצגת משחקים">' +
+        '" aria-label="' + esc(m.hebrewName) + " – " + s.w + " ניצחונות, " + s.l + ' הפסדים – הצגת המשחקים">' +
         '<span class="rank' + rankCls + '" aria-hidden="true">' + medal + "</span>" +
         '<span class="pc-main"><span class="pc-name">' + esc(m.hebrewName) + "</span>" +
         '<span class="pc-badges"><span class="badge ' + relClass(m.reliability) + '">אמינות ' + esc(m.reliability) + "%</span>" +
         singles + "</span></span>" +
-        '<span class="pc-rating"><span class="num">' + rating3(m.doubles) + '</span><br><span class="lbl">DUPR זוגות</span></span>' +
+        '<span class="pc-rating"><span class="num">' + rating3(m.doubles) + '</span><span class="lbl">DUPR זוגות</span></span>' +
         '<span class="pc-stats">' +
-        '<span class="stat rec' + (played ? "" : " muted-stat") + '"><span class="v">' + record + '</span><br><span class="k">במועדון · ' +
-          esc(state.year || "כל השנים") + (played ? " · " + s.games + " משחקים" : "") + "</span></span>" +
-        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + winPct + '</span><br><span class="k">אחוז ניצחון</span></span>' +
-        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + (played ? impactPill(s.impact) : "—") + '</span><br><span class="k">שינוי דירוג מצטבר</span></span>' +
-        "</span>" + overallLine(m) + "</button>";
+          '<span class="wl-block' + (played ? "" : " muted") + '">' +
+            '<span class="wl-scope">' + esc(viewLabel) + "</span>" +
+            (played ?
+              '<span class="wl-pair">' +
+                '<span class="wl-item win"><b>' + s.w + "</b> " + (s.w === 1 ? "ניצחון" : "ניצחונות") + "</span>" +
+                '<span class="wl-sep" aria-hidden="true">·</span>' +
+                '<span class="wl-item loss"><b>' + s.l + "</b> " + (s.l === 1 ? "הפסד" : "הפסדים") + "</span>" +
+              "</span>" +
+              '<span class="wl-meta">' + s.games + " משחקים · " + winPct + " ניצחון</span>"
+              : '<span class="wl-pair"><span class="wl-item">אין משחקים</span></span>') +
+          "</span>" +
+          '<span class="impact-block' + (played ? "" : " muted") + '"><span class="wl-scope">שינוי דירוג</span>' +
+            '<span class="ib-v">' + (played ? impactPill(s.impact) : "—") + "</span></span>" +
+        "</span>" +
+        lastHtml +
+        overallLine(m) +
+        "</button>";
     }).join("");
   }
 
@@ -322,10 +386,11 @@
       '<div class="team-title">' + (won ? "<span aria-hidden=\"true\">🏆</span> " : "<span aria-hidden=\"true\">◦</span> ") + title + "</div>" +
       '<div class="team-players">' + players.map((p) => {
         const n = hebName(p);
-        const imp = getImpact(m, n);
+        const member = state.byName.has(n);
+        const imp = member ? getImpact(m, n) : null;
         const hl = state.filterPlayer && n === state.filterPlayer ? " highlight" : "";
-        return '<div class="tp' + hl + '"><span class="tp-name">' + esc(n) + "</span>" +
-          (imp == null ? '<span class="impact neu" title="אין נתון השפעה ב-DUPR">—</span>' : impactPill(imp)) + "</div>";
+        return '<div class="tp' + hl + (member ? "" : " ext") + '"><span class="tp-name">' + esc(n) + "</span>" +
+          (!member ? "" : (imp == null ? '<span class="impact neu" title="אין נתון השפעה ב-DUPR">—</span>' : impactPill(imp))) + "</div>";
       }).join("") + "</div></div>";
   }
 
@@ -335,11 +400,18 @@
     return '<div class="mc-score"><span class="score-label">תוצאה</span><span class="games">' + games + "</span></div>";
   }
 
+  function sourceBadge(m) {
+    if (m.isClubMatch) return '<span class="src-badge club">מועדון</span>';
+    const ev = m.eventName ? String(m.eventName).trim() : "";
+    return '<span class="src-badge ext" title="' + esc(ev || "משחק אישי / חוץ") + '">אישי / חוץ' +
+      (ev ? ' · <bdi class="src-ev">' + esc(ev) + "</bdi>" : "") + "</span>";
+  }
+
   function matchCard(m) {
     const singles = m.matchType === "singles";
-    return '<article class="match-card' + (singles ? " singles-match" : "") + '" data-match-id="' + esc(m.matchId) + '" data-type="' + m.matchType + '">' +
+    return '<article class="match-card' + (singles ? " singles-match" : "") + (m.isClubMatch ? "" : " external") + '" data-match-id="' + esc(m.matchId) + '" data-type="' + m.matchType + '" data-club="' + (m.isClubMatch ? "1" : "0") + '">' +
       '<div class="mc-head"><span class="mc-date">' + fmtDate(m.date) + "<small>" + weekday(m.date) + "</small>" +
-      (singles ? '<span class="type-badge">יחידים</span>' : "") + "</span>" +
+      (singles ? '<span class="type-badge">יחידים</span>' : "") + sourceBadge(m) + "</span>" +
       '<span class="mc-id" title="מזהה משחק">#' + esc(m.matchId) + "</span></div>" +
       '<div class="mc-body">' + teamHtml(m, "winners", true) + scoreHtml(m) + teamHtml(m, "losers", false) + "</div></article>";
   }
@@ -347,7 +419,7 @@
   function filteredMatches() {
     const fp = state.filterPlayer, fm = state.filterMonth, fy = state.year;
     return state.matches.filter((m) =>
-      (!fy || yearOf(m.date) === fy) && (!fp || matchHasPlayer(m, fp)) && (!fm || monthKey(m.date) === fm));
+      inScope(m) && (!fy || yearOf(m.date) === fy) && (!fp || matchHasPlayer(m, fp)) && (!fm || monthKey(m.date) === fm));
   }
 
   function renderMatches() {
@@ -489,7 +561,7 @@
   }
 
   function chronoInYear() {
-    return state.year ? state.chrono.filter((m) => yearOf(m.date) === state.year) : state.chrono;
+    return state.chrono.filter((m) => inScope(m) && (!state.year || yearOf(m.date) === state.year));
   }
 
   function renderAllChart() {
@@ -601,8 +673,7 @@
       "<li><strong>אמינות:</strong> ככל שהאמינות נמוכה יותר, הדירוג זז יותר בכל משחק.</li></ul>" +
       "<p>לכן ייתכן ששחקן ינצח ובכל זאת יקבל השפעה שלילית קטנה, אם הניצחון היה צפוי ובהפרש קטן מהצפוי.</p>" +
       "<p>סימן <strong>—</strong> ליד שחקן פירושו ש-DUPR לא מציג נתון השפעה עבורו במשחק הזה; הניצחון או ההפסד עדיין נספרים.</p></div>" +
-      '<div class="ex"><h3>📊 ניצחונות והפסדים במועדון</h3>' +
-      "<p>הניצחונות וההפסדים בכרטיסי השחקנים נספרים מכל משחקי מועדון כפר הרואה שנרשמו ב-DUPR מההתחלה, כולל משחקי יחידים. השורה ״סה״כ ב-DUPR״ מציגה את המאזן הכללי של השחקן בכל משחקיו ב-DUPR, כולל משחקים מחוץ למועדון. הדירוג עצמו הוא הדירוג הכללי העדכני, שמושפע גם ממשחקים חיצוניים.</p></div>";
+      '<div class="ex"><h3>📊 ניצחונות, הפסדים ומשחק אחרון</h3>' + '<p>כרטיסי השחקנים מציגים את הניצחונות וההפסדים לפי הסינון שנבחר: <strong>כל המשחקים</strong> (משחקי המועדון וגם משחקים אישיים וחיצוניים של חברי המועדון, בכל השנים) או <strong>מועדון בלבד</strong>, ובנוסף לפי השנה שנבחרה. נספרים רק משחקים מאומתים ב-DUPR, כולל משחקי יחידים.</p>' + '<p>״משחק אחרון״ מראה מתי השחקן שיחק לאחרונה לפי הסינון, כדי לדעת מי פעיל לאחרונה.</p>' + '<p>השורה ״מאזן זוגות רשמי ב־DUPR״ מציגה את מאזן הזוגות שמופיע בפרופיל DUPR של השחקן (משחקי זוגות מאומתים בלבד). הדירוג עצמו הוא הדירוג הכללי העדכני.</p></div>';
   }
 
   /* ---------- Events ---------- */
@@ -612,6 +683,10 @@
     document.querySelectorAll(".year-filter").forEach((box) => box.addEventListener("click", (e) => {
       const b = e.target.closest(".ypill");
       if (b) setYear(b.dataset.year);
+    }));
+    document.querySelectorAll(".scope-toggle").forEach((box) => box.addEventListener("click", (e) => {
+      const b = e.target.closest(".scope-btn");
+      if (b) setScope(b.dataset.scope);
     }));
 
     $("#standings-list").addEventListener("click", (e) => {
@@ -664,7 +739,7 @@
       const hash = (location.hash || "").replace("#", "");
       showTab(["standings", "matches", "trends"].includes(hash) ? hash : "standings", { keepScroll: true });
       window.__duprReady = true;
-      window.__duprState = () => ({ year: state.year, years: state.years.slice(), filterPlayer: state.filterPlayer, filterMonth: state.filterMonth });
+      window.__duprState = () => ({ scope: state.scope, year: state.year, years: state.years.slice(), filterPlayer: state.filterPlayer, filterMonth: state.filterMonth });
     } catch (err) {
       console.error("DUPR data load failed:", err);
       status.classList.add("error");

@@ -384,3 +384,96 @@ select {
 @media (min-width: 900px) {
   .player-card { grid-template-areas: "rank main rating" "stats stats stats" "overall overall overall"; }
 }
+
+/* ===== Scope toggle (כל המשחקים / מועדון בלבד) + year filter bar ===== */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin: 12px 0 4px; min-width: 0; }
+.filter-bar .year-filter { flex: 1 1 260px; margin: 0; }
+.filters .filter-bar { margin: 0 0 10px; }
+.filters .filter-bar .year-filter { margin: 0; }
+#panel-trends .filter-bar { margin-top: 4px; }
+.scope-toggle {
+  display: inline-flex; align-items: center; gap: 3px; padding: 4px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow);
+  flex: 0 0 auto; min-width: 0;
+}
+.filters .scope-toggle { box-shadow: none; background: var(--green-50); border-color: var(--green-100); }
+.scope-btn {
+  border: 0; background: transparent; color: var(--green-800); border-radius: 10px;
+  padding: 6px 12px; font-size: .86rem; font-weight: 800; cursor: pointer; min-height: 36px;
+  white-space: nowrap; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.scope-btn.active { background: var(--green-800); color: #fff; box-shadow: 0 2px 8px rgba(15, 81, 50, .25); }
+.scope-btn:focus-visible { outline: 3px solid var(--yellow-400); outline-offset: 1px; }
+@media (max-width: 639px) {
+  .scope-toggle { flex: 1 1 100%; }
+  .scope-btn { flex: 1 1 0; }
+  .filter-bar .year-filter { flex-basis: 100%; }
+}
+
+/* ===== Player card: redesigned W–L block (no clipping on phones) ===== */
+.player-card {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  grid-template-areas: "rank main rating" "stats stats stats" "last last last" "overall overall overall";
+}
+.pc-rating { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pc-stats {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px; align-items: stretch;
+}
+.wl-block, .impact-block {
+  min-width: 0; background: var(--bg); border-radius: 10px; padding: 6px 10px;
+  display: flex; flex-direction: column; justify-content: center; gap: 1px;
+}
+.wl-block { text-align: right; }
+.impact-block { text-align: center; align-items: center; min-width: 92px; }
+.wl-scope { display: block; font-size: .7rem; color: var(--muted); font-weight: 700; line-height: 1.3; }
+.wl-pair {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px;
+  font-size: .98rem; font-weight: 600; line-height: 1.35; min-width: 0;
+}
+.wl-item { white-space: nowrap; }
+.wl-item b { font-weight: 900; font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+.wl-item.win b { color: var(--green-800); }
+.wl-item.loss b { color: var(--neg, #b91c1c); }
+.wl-sep { color: var(--muted); }
+.wl-meta { font-size: .74rem; color: var(--muted); font-weight: 600; }
+.ib-v { font-weight: 800; }
+.wl-block.muted, .impact-block.muted { color: var(--muted); }
+.pc-last {
+  grid-area: last; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+  font-size: .8rem; color: var(--text); font-weight: 600; min-width: 0;
+}
+.pc-last::before { content: "📅"; font-size: .78rem; }
+.pc-last .pl-k { color: var(--muted); font-weight: 700; }
+.pc-last .pl-d { font-weight: 800; direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+.pc-last .pl-sub { color: var(--muted); font-size: .76rem; }
+.pc-last.none .pl-k { color: #9a3412; }
+.pc-overall { grid-area: overall; }
+
+/* ===== Match source badge ===== */
+.mc-date { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 0; min-width: 0; }
+.src-badge {
+  display: inline-block; margin-inline-start: 8px; font-size: .66rem; font-weight: 700;
+  border-radius: 999px; padding: 1px 8px; vertical-align: middle; max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.src-badge.club { background: var(--green-50, #e8f5ee); color: var(--green-800); border: 1px solid var(--green-100, #cfe8da); }
+.src-badge.ext { background: #f5f3ff; color: #5b21b6; border: 1px solid #ddd6fe; }
+.src-badge .src-ev { font-weight: 600; }
+.tp.ext .tp-name { font-weight: 600; }
+@media (max-width: 639px) {
+  .src-badge { margin-inline-start: 6px; }
+  .src-badge .src-ev { display: inline; }
+}
+@media (min-width: 900px) {
+  .player-card { grid-template-areas: "rank main rating" "stats stats stats" "last last last" "overall overall overall"; }
+}
+
+/* W–L pair: two tidy columns, no dangling separator */
+.wl-pair { display: grid; grid-template-columns: max-content max-content; justify-content: start; column-gap: 18px; row-gap: 0; }
+.wl-sep { display: none; }
+.wl-item.loss { position: relative; }
+.wl-item.loss::before { content: "·"; position: absolute; inset-inline-start: -12px; color: var(--muted); font-weight: 600; }
+@media (max-width: 299px) { .wl-pair { grid-template-columns: max-content; } .wl-item.loss::before { display: none; } }
+.src-badge .src-ev { display: inline-block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media (min-width: 640px) { .src-badge .src-ev { max-width: 220px; } }
