@@ -241,7 +241,7 @@ select {
 .tp .impact { font-size: .92rem; min-width: 74px; text-align: center; }
 .mc-score { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 0; flex-wrap: wrap; }
 .score-label { font-size: .74rem; color: var(--muted); font-weight: 700; }
-.games { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.games { display: flex; direction: ltr; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .game { direction: ltr; unicode-bidi: isolate; font-weight: 900; font-size: 1.05rem; background: var(--green-900); color: #fff; border-radius: 9px; padding: 2px 10px; letter-spacing: .02em; }
 .game .l { color: #cbd5e1; font-weight: 700; }
 .empty { text-align: center; color: var(--muted); padding: 30px 12px; background: #fff; border-radius: var(--radius); border: 1px dashed var(--line); }
@@ -322,4 +322,65 @@ select {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
+}
+
+/* ===== Year filter (סינון לפי שנים) ===== */
+.year-filter {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 8px 10px; margin: 12px 0 4px; box-shadow: var(--shadow); min-width: 0;
+}
+.filters .year-filter { box-shadow: none; background: var(--green-50); border-color: var(--green-100); margin: 0 0 10px; }
+#panel-trends .year-filter { margin-top: 4px; }
+.yf-label { font-size: .82rem; font-weight: 800; color: var(--green-900); white-space: nowrap; }
+.year-pills { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.ypill {
+  border: 1.5px solid var(--green-100); background: #fff; color: var(--green-800);
+  border-radius: 999px; padding: 5px 14px; font-size: .88rem; font-weight: 800; cursor: pointer;
+  min-height: 36px; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  transition: background .15s, border-color .15s;
+}
+.ypill small { font-weight: 600; opacity: .75; font-size: .76rem; }
+.ypill:hover { border-color: var(--green-700); }
+.ypill.active { background: var(--green-800); border-color: var(--green-800); color: #fff; box-shadow: 0 2px 8px rgba(15, 81, 50, .25); }
+.ypill:focus-visible { outline: 3px solid var(--yellow-400); outline-offset: 1px; }
+.yf-info { font-size: .76rem; color: var(--muted); font-weight: 600; margin-inline-start: auto; }
+
+/* ===== Standings record ===== */
+.pc-stats { grid-template-columns: minmax(0, 1.6fr) minmax(0, .8fr) minmax(0, 1fr); }
+.stat .wl { display: inline; direction: rtl; unicode-bidi: isolate; font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.stat .wl b { font-weight: 900; font-size: 1.02rem; }
+.stat .wl .dot { color: var(--muted); }
+.pc-overall {
+  grid-column: 1 / -1; display: block; text-align: center;
+  font-size: .74rem; color: var(--muted); font-weight: 600;
+  background: #fafbfa; border: 1px dashed var(--line); border-radius: 9px; padding: 3px 8px;
+}
+.pc-overall b { color: var(--text); font-weight: 800; }
+
+/* ===== Singles badge ===== */
+.type-badge {
+  display: inline-block; margin-inline-start: 8px; font-size: .68rem; font-weight: 800;
+  background: #e0f2fe; color: #075985; border: 1px solid #bae6fd; border-radius: 999px; padding: 1px 8px;
+  vertical-align: middle;
+}
+.match-card.singles-match .mc-head { background: #f0f9ff; }
+
+/* ===== Show more ===== */
+.more-wrap { display: grid; justify-items: center; gap: 8px; margin-top: 14px; }
+.more-wrap[hidden] { display: none; }
+.more-count { font-size: .84rem; font-weight: 700; color: var(--muted); }
+.more-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.btn-more {
+  border: 1.5px solid var(--green-800); background: var(--green-800); color: #fff;
+  border-radius: 999px; padding: 9px 20px; font-weight: 800; font-size: .92rem; cursor: pointer; min-height: 42px;
+}
+.btn-more.secondary { background: #fff; color: var(--green-800); }
+.btn-more:focus-visible { outline: 3px solid var(--yellow-400); outline-offset: 2px; }
+
+@media (max-width: 639px) {
+  .yf-info { flex-basis: 100%; margin-inline-start: 0; }
+}
+@media (min-width: 900px) {
+  .player-card { grid-template-areas: "rank main rating" "stats stats stats" "overall overall overall"; }
 }

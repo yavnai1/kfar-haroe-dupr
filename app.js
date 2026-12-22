@@ -3,21 +3,27 @@
   "use strict";
 
   const DATA_URL = "./dupr-data.json";
+  const PAGE = 50; // matches rendered initially / per "הצג עוד"
   const MONTHS_HE = {
     "01": "ינואר", "02": "פברואר", "03": "מרץ", "04": "אפריל", "05": "מאי", "06": "יוני",
     "07": "יולי", "08": "אוגוסט", "09": "ספטמבר", "10": "אוקטובר", "11": "נובמבר", "12": "דצמבר"
   };
   const WEEKDAYS_HE = ["יום א׳", "יום ב׳", "יום ג׳", "יום ד׳", "יום ה׳", "יום ו׳", "שבת"];
-  const SERIES_COLORS = ["#0f5132", "#eab308", "#2563eb", "#dc2626", "#7c3aed", "#0891b2", "#ea580c", "#4d7c0f"];
+  const SERIES_COLORS = ["#0f5132", "#eab308", "#2563eb", "#dc2626", "#7c3aed", "#0891b2", "#ea580c", "#4d7c0f",
+    "#be185d", "#0f766e", "#6d28d9", "#a16207", "#1d4ed8", "#4b5563"];
 
   const state = {
     data: null,
     members: [],
     byName: new Map(),
-    matches: [],      // newest first, with _idx
-    stats: new Map(), // hebrewName -> {w,l,games,impact,history:[{match, impact, cum}]}
+    matches: [],      // newest first, normalized (Hebrew names)
+    chrono: [],       // oldest first
+    years: [],
+    year: "",         // "" = כל השנים (shared by דירוג / משחקים / מגמות)
+    vstats: new Map(),// stats for the selected year
     filterPlayer: "",
     filterMonth: "",
+    visibleCount: PAGE,
     trendPlayer: "",
     hiddenSeries: new Set(),
     tab: "standings"
@@ -36,19 +42,26 @@
     const [y, m, d] = String(iso).split("-").map(Number);
     return WEEKDAYS_HE[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   }
+  function yearOf(iso) { return String(iso).slice(0, 4); }
   function monthKey(iso) { return String(iso).slice(0, 7); }
-  function monthLabel(key) {
+  function monthLabel(key, withYear) {
     const [y, m] = key.split("-");
-    return (MONTHS_HE[m] || m) + " " + y;
+    return (MONTHS_HE[m] || m) + (withYear ? " " + y : "");
+  }
+  function numOrNull(v) {
+    if (v == null || v === "") return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
   }
   function signed(v) {
-    const n = Number(v) || 0;
+    const n = numOrNull(v);
+    if (n == null) return "—";
     if (Math.abs(n) < 0.0005) return "0.000";
     return (n > 0 ? "+" : "−") + Math.abs(n).toFixed(3);
   }
   function impactClass(v) {
-    const n = Number(v) || 0;
-    if (Math.abs(n) < 0.0005) return "neu";
+    const n = numOrNull(v);
+    if (n == null || Math.abs(n) < 0.0005) return "neu";
     return n > 0 ? "pos" : "neg";
   }
   function impactPill(v) {
@@ -59,8 +72,13 @@
   }
   function hebName(n) {
     const m = state.byName.get(n);
-    return m ? m.hebrewName : n;
+    if (m) return m.hebrewName;
+    const map = state.data && state.data.playerNames;
+    return (map && map[n]) || n;
   }
+  function yearLabel() { return state.year ? "שנת " + state.year : "כל השנים"; }
+
+  function newStat() { return { w: 0, l: 0, games: 0, impact: 0, missing: 0, history: [] }; }
 
   /* ---------- Data prep ---------- */
   function prepare(data) {
@@ -69,52 +87,110 @@
       hebrewName: m.hebrewName || m.name
     }));
     state.byName = new Map();
+    if (data.playerNames) Object.keys(data.playerNames).forEach((k) => {
+      const h = data.playerNames[k];
+      const mem = state.members.find((m) => m.hebrewName === h);
+      if (mem) state.byName.set(k, mem);
+    });
     state.members.forEach((m) => {
       state.byName.set(m.hebrewName, m);
       if (m.name) state.byName.set(m.name, m);
     });
 
-    const raw = (data.matches || []).map((m, i) => Object.assign({}, m, { _order: i }));
-    // newest first: by date desc, then original order
+    const raw = (data.matches || []).map((m, i) => {
+      const isSingles = m.matchType === "singles" || ((m.winners || []).length === 1 && (m.losers || []).length === 1);
+      return Object.assign({}, m, {
+        _order: i,
+        matchType: isSingles ? "singles" : "doubles",
+        winners: (m.winners || []).map(hebName),
+        losers: (m.losers || []).map(hebName)
+      });
+    });
     state.matches = raw.slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a._order - b._order));
+    state.chrono = raw.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b._order - a._order));
+    state.years = Array.from(new Set(state.matches.map((m) => yearOf(m.date)))).sort().reverse();
+  }
 
-    state.stats = new Map();
-    state.members.forEach((m) => state.stats.set(m.hebrewName, { w: 0, l: 0, games: 0, impact: 0, history: [] }));
-    const chrono = raw.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b._order - a._order));
+  function matchesInYear(year) {
+    return year ? state.matches.filter((m) => yearOf(m.date) === year) : state.matches;
+  }
+
+  function getImpact(m, name) {
+    const imp = m.impacts || {};
+    if (name in imp) return numOrNull(imp[name]);
+    for (const k of Object.keys(imp)) if (hebName(k) === name) return numOrNull(imp[k]);
+    return null;
+  }
+
+  function computeStats(year) {
+    const stats = new Map();
+    state.members.forEach((m) => stats.set(m.hebrewName, newStat()));
+    const chrono = year ? state.chrono.filter((m) => yearOf(m.date) === year) : state.chrono;
+    const add = (name, won, match, opponents, partners) => {
+      if (!stats.has(name)) stats.set(name, newStat());
+      const s = stats.get(name);
+      const impact = getImpact(match, name);
+      s.games++;
+      if (won) s.w++; else s.l++;
+      if (impact == null) s.missing++; else s.impact += impact;
+      s.history.push({
+        match, won, impact, missing: impact == null, cum: s.impact, date: match.date,
+        opponents: opponents.slice(), partner: partners.filter((p) => p !== name)[0] || ""
+      });
+    };
     chrono.forEach((m) => {
-      const winners = (m.winners || []).map(hebName);
-      const losers = (m.losers || []).map(hebName);
-      const impacts = m.impacts || {};
-      const impactOf = (orig, heb) => {
-        if (orig in impacts) return Number(impacts[orig]);
-        if (heb in impacts) return Number(impacts[heb]);
-        return null;
-      };
-      winners.forEach((n, i) => addGame(n, true, impactOf(m.winners[i], n), m, losers, winners));
-      losers.forEach((n, i) => addGame(n, false, impactOf(m.losers[i], n), m, winners, losers));
+      m.winners.forEach((n) => add(n, true, m, m.losers, m.winners));
+      m.losers.forEach((n) => add(n, false, m, m.winners, m.losers));
     });
+    return stats;
   }
 
-  function addGame(name, won, impact, match, opponents, partners) {
-    if (!state.stats.has(name)) state.stats.set(name, { w: 0, l: 0, games: 0, impact: 0, history: [] });
-    const s = state.stats.get(name);
-    s.games++;
-    if (won) s.w++; else s.l++;
-    const imp = impact == null ? 0 : impact;
-    s.impact += imp;
-    s.history.push({
-      match, won, impact: imp, cum: s.impact, date: match.date,
-      opponents: opponents.slice(), partner: partners.filter((p) => p !== name)[0] || ""
-    });
-  }
+  function statOf(name) { return state.vstats.get(name) || newStat(); }
 
   function rankedMembers() {
     return state.members.slice().sort((a, b) => (Number(b.doubles) || 0) - (Number(a.doubles) || 0));
   }
   function activePlayers() {
     return state.members
-      .filter((m) => state.stats.get(m.hebrewName).games > 0)
-      .sort((a, b) => state.stats.get(b.hebrewName).games - state.stats.get(a.hebrewName).games);
+      .filter((m) => statOf(m.hebrewName).games > 0)
+      .sort((a, b) => statOf(b.hebrewName).games - statOf(a.hebrewName).games);
+  }
+
+  /* ---------- Year filter ---------- */
+  function renderYearFilters() {
+    const inYear = matchesInYear(state.year);
+    document.querySelectorAll(".year-filter").forEach((box) => {
+      const pills = box.querySelector(".year-pills");
+      const opts = [{ v: "", l: "כל השנים", n: state.matches.length }].concat(
+        state.years.map((y) => ({ v: y, l: y, n: matchesInYear(y).length })));
+      pills.innerHTML = opts.map((o) =>
+        '<button type="button" class="ypill' + (o.v === state.year ? " active" : "") + '" data-year="' + esc(o.v) +
+        '" aria-pressed="' + (o.v === state.year ? "true" : "false") + '">' + esc(o.l) +
+        ' <small>(' + o.n + ")</small></button>").join("");
+      const info = box.querySelector(".yf-info");
+      if (info) {
+        if (!inYear.length) { info.textContent = ""; return; }
+        const ds = inYear.map((m) => m.date).sort();
+        const singles = inYear.filter((m) => m.matchType === "singles").length;
+        info.textContent = inYear.length + " משחקים · " + fmtDate(ds[0]) + " עד " + fmtDate(ds[ds.length - 1]) +
+          (singles ? " · כולל " + singles + " משחקי יחידים" : "");
+      }
+    });
+  }
+
+  function setYear(year) {
+    state.year = year || "";
+    if (state.filterMonth && state.year && state.filterMonth.slice(0, 4) !== state.year) state.filterMonth = "";
+    state.visibleCount = PAGE;
+    state.vstats = computeStats(state.year);
+    renderYearFilters();
+    renderKpis();
+    renderStandings();
+    refreshMonthOptions();
+    renderMatches();
+    renderTrendPlayerOptions();
+    renderHighlights();
+    if (state.tab === "trends") renderCharts();
   }
 
   /* ---------- Tabs ---------- */
@@ -137,16 +213,20 @@
   function renderKpis() {
     const d = state.data;
     const upd = d.updatedAt ? fmtDate(String(d.updatedAt).slice(0, 10)) : "—";
+    const inYear = matchesInYear(state.year);
+    const ds = inYear.map((m) => m.date).sort();
+    const singles = inYear.filter((m) => m.matchType === "singles").length;
+    const period = inYear.length ? fmtDate(ds[0]) + " – " + fmtDate(ds[ds.length - 1]) : "—";
     const items = [
       { v: state.members.length, l: "שחקנים במועדון", a: false },
-      { v: state.matches.length, l: "משחקים בתקופה", a: true },
+      { v: inYear.length, l: "משחקי מועדון · " + yearLabel(), a: true, sub: singles ? "כולל " + singles + " יחידים" : "" },
       { v: upd, l: "עדכון אחרון", a: false },
-      { v: d.period || "—", l: "תקופה", a: true, small: true }
+      { v: period, l: "טווח תאריכים · " + yearLabel(), a: true, small: true, ltr: true }
     ];
     $("#kpi-strip").innerHTML = items.map((k) =>
       '<div class="kpi' + (k.a ? " accent" : "") + '"><div class="kpi-value"' +
-      (k.small ? ' style="font-size:1.05rem;padding-top:.25rem"' : "") + ">" + esc(k.v) +
-      '</div><div class="kpi-label">' + esc(k.l) + "</div></div>"
+      (k.ltr ? ' dir="ltr" style="font-size:.98rem;padding-top:.3rem"' : "") + ">" + esc(k.v) +
+      '</div><div class="kpi-label">' + esc(k.l) + (k.sub ? " · " + esc(k.sub) : "") + "</div></div>"
     ).join("");
     $("#footer-updated").textContent = "עדכון אחרון: " + upd + " · " + (d.period || "");
     if (d.clubName) $("#club-title").textContent = d.clubName;
@@ -157,77 +237,95 @@
     return n >= 70 ? "rel-high" : n >= 40 ? "rel-mid" : "rel-low";
   }
 
+  function overallLine(m) {
+    const o = m.overallDupWL;
+    if (!o) return "";
+    const w = Array.isArray(o) ? o[0] : o.wins;
+    const l = Array.isArray(o) ? o[1] : o.losses;
+    if (w == null || l == null) return "";
+    return '<span class="pc-overall">סה״כ ב-DUPR (כולל מחוץ למועדון): <b>' + esc(w) + "</b> ניצ׳ · <b>" + esc(l) + "</b> הפס׳</span>";
+  }
+
   function renderStandings() {
     const list = rankedMembers();
+    const scope = state.year ? "במועדון · " + state.year : "במועדון · כל השנים";
     $("#standings-list").innerHTML = list.map((m, i) => {
-      const s = state.stats.get(m.hebrewName);
+      const s = statOf(m.hebrewName);
       const rankCls = i === 0 ? " gold" : i === 1 ? " silver" : i === 2 ? " bronze" : "";
       const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : String(i + 1);
       const played = s.games > 0;
       const winPct = played ? Math.round((s.w / s.games) * 100) + "%" : "—";
-      const record = played ? "<bdi>" + s.w + "–" + s.l + "</bdi>" : "—";
+      const record = played
+        ? '<span class="wl"><b>' + s.w + "</b> " + (s.w === 1 ? "ניצחון" : "ניצחונות") + ' <span class="dot">·</span> <b>' + s.l + "</b> " + (s.l === 1 ? "הפסד" : "הפסדים") + "</span>"
+        : "—";
       const singles = m.singles != null && m.singles !== "" ?
         '<span class="badge singles">יחידים ' + rating3(m.singles) + "</span>" : "";
       return '<button type="button" class="player-card' + (i < 3 ? " top" : "") + '" data-player="' + esc(m.hebrewName) +
-        '" aria-label="' + esc(m.hebrewName) + ' – הצגת משחקים">' +
+        '" aria-label="' + esc(m.hebrewName) + " – " + s.w + " ניצחונות, " + s.l + ' הפסדים – הצגת משחקים">' +
         '<span class="rank' + rankCls + '" aria-hidden="true">' + medal + "</span>" +
         '<span class="pc-main"><span class="pc-name">' + esc(m.hebrewName) + "</span>" +
         '<span class="pc-badges"><span class="badge ' + relClass(m.reliability) + '">אמינות ' + esc(m.reliability) + "%</span>" +
         singles + "</span></span>" +
         '<span class="pc-rating"><span class="num">' + rating3(m.doubles) + '</span><br><span class="lbl">DUPR זוגות</span></span>' +
         '<span class="pc-stats">' +
-        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + record + '</span><br><span class="k">ניצחונות–הפסדים</span></span>' +
-        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + winPct + '</span><br><span class="k">אחוז ניצחון' + (played ? " (" + s.games + ")" : "") + "</span></span>" +
-        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + (played ? impactPill(s.impact) : "—") + '</span><br><span class="k">שינוי דירוג בתקופה</span></span>' +
-        "</span></button>";
+        '<span class="stat rec' + (played ? "" : " muted-stat") + '"><span class="v">' + record + '</span><br><span class="k">במועדון · ' +
+          esc(state.year || "כל השנים") + (played ? " · " + s.games + " משחקים" : "") + "</span></span>" +
+        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + winPct + '</span><br><span class="k">אחוז ניצחון</span></span>' +
+        '<span class="stat' + (played ? "" : " muted-stat") + '"><span class="v">' + (played ? impactPill(s.impact) : "—") + '</span><br><span class="k">שינוי דירוג מצטבר</span></span>' +
+        "</span>" + overallLine(m) + "</button>";
     }).join("");
   }
 
   /* ---------- Matches ---------- */
   function setupFilters() {
-    const active = activePlayers();
-    $("#player-chips").innerHTML = '<button type="button" class="chip" data-chip="">הכל</button>' +
-      active.map((m) => '<button type="button" class="chip" data-chip="' + esc(m.hebrewName) + '">' +
-        esc(m.hebrewName) + " <small>(" + state.stats.get(m.hebrewName).games + ")</small></button>").join("");
-
     const ranked = rankedMembers();
     $("#player-select").innerHTML = '<option value="">כל השחקנים</option>' +
-      ranked.map((m) => '<option value="' + esc(m.hebrewName) + '">' + esc(m.hebrewName) +
-        (state.stats.get(m.hebrewName).games ? "" : " (ללא משחקים בתקופה)") + "</option>").join("");
+      ranked.map((m) => '<option value="' + esc(m.hebrewName) + '">' + esc(m.hebrewName) + "</option>").join("");
+    refreshMonthOptions();
+    renderTrendPlayerOptions();
+  }
 
-    const months = Array.from(new Set(state.matches.map((m) => monthKey(m.date)))).sort().reverse();
+  function refreshMonthOptions() {
+    const src = matchesInYear(state.year);
+    const months = Array.from(new Set(src.map((m) => monthKey(m.date)))).sort().reverse();
+    if (state.filterMonth && !months.includes(state.filterMonth)) state.filterMonth = "";
+    const multiYear = !state.year && state.years.length > 1;
     $("#month-select").innerHTML = '<option value="">כל החודשים</option>' +
-      months.map((k) => '<option value="' + k + '">' + esc(monthLabel(k)) + "</option>").join("");
+      months.map((k) => '<option value="' + k + '">' + esc(monthLabel(k, multiYear || true)) + "</option>").join("");
+    $("#month-select").value = state.filterMonth;
+  }
 
-    $("#trend-player-select").innerHTML = active.map((m) =>
-      '<option value="' + esc(m.hebrewName) + '">' + esc(m.hebrewName) + "</option>").join("");
-    const preferred = active.find((m) => m.hebrewName === "עידו יבנאי") || active[0];
-    state.trendPlayer = preferred ? preferred.hebrewName : "";
+  function renderTrendPlayerOptions() {
+    const all = rankedMembers();
+    const prev = state.trendPlayer;
+    $("#trend-player-select").innerHTML = all.map((m) =>
+      '<option value="' + esc(m.hebrewName) + '">' + esc(m.hebrewName) +
+      (statOf(m.hebrewName).games ? "" : " (ללא משחקים)") + "</option>").join("");
+    if (prev && all.some((m) => m.hebrewName === prev)) state.trendPlayer = prev;
+    else {
+      const active = activePlayers();
+      const preferred = all.find((m) => m.hebrewName === "עידו יבנאי") || active[0] || all[0];
+      state.trendPlayer = preferred ? preferred.hebrewName : "";
+    }
     $("#trend-player-select").value = state.trendPlayer;
   }
 
   function matchHasPlayer(m, name) {
-    return [...(m.winners || []), ...(m.losers || [])].map(hebName).includes(name);
-  }
-
-  function getImpact(m, origName) {
-    const imp = m.impacts || {};
-    if (origName in imp) return Number(imp[origName]);
-    const h = hebName(origName);
-    if (h in imp) return Number(imp[h]);
-    return null;
+    return m.winners.includes(name) || m.losers.includes(name);
   }
 
   function teamHtml(m, side, won) {
     const players = m[side] || [];
-    return '<div class="team ' + (won ? "win" : "lose") + '">' +
-      '<div class="team-title">' + (won ? "<span aria-hidden=\"true\">🏆</span> זוג מנצח" : "<span aria-hidden=\"true\">◦</span> זוג מפסיד") + "</div>" +
+    const singles = m.matchType === "singles";
+    const title = won ? (singles ? "מנצח" : "זוג מנצח") : (singles ? "מפסיד" : "זוג מפסיד");
+    return '<div class="team ' + (won ? "win" : "lose") + (singles ? " single" : "") + '">' +
+      '<div class="team-title">' + (won ? "<span aria-hidden=\"true\">🏆</span> " : "<span aria-hidden=\"true\">◦</span> ") + title + "</div>" +
       '<div class="team-players">' + players.map((p) => {
         const n = hebName(p);
-        const imp = getImpact(m, p);
+        const imp = getImpact(m, n);
         const hl = state.filterPlayer && n === state.filterPlayer ? " highlight" : "";
         return '<div class="tp' + hl + '"><span class="tp-name">' + esc(n) + "</span>" +
-          (imp == null ? '<span class="impact neu">—</span>' : impactPill(imp)) + "</div>";
+          (imp == null ? '<span class="impact neu" title="אין נתון השפעה ב-DUPR">—</span>' : impactPill(imp)) + "</div>";
       }).join("") + "</div></div>";
   }
 
@@ -237,34 +335,68 @@
     return '<div class="mc-score"><span class="score-label">תוצאה</span><span class="games">' + games + "</span></div>";
   }
 
+  function matchCard(m) {
+    const singles = m.matchType === "singles";
+    return '<article class="match-card' + (singles ? " singles-match" : "") + '" data-match-id="' + esc(m.matchId) + '" data-type="' + m.matchType + '">' +
+      '<div class="mc-head"><span class="mc-date">' + fmtDate(m.date) + "<small>" + weekday(m.date) + "</small>" +
+      (singles ? '<span class="type-badge">יחידים</span>' : "") + "</span>" +
+      '<span class="mc-id" title="מזהה משחק">#' + esc(m.matchId) + "</span></div>" +
+      '<div class="mc-body">' + teamHtml(m, "winners", true) + scoreHtml(m) + teamHtml(m, "losers", false) + "</div></article>";
+  }
+
+  function filteredMatches() {
+    const fp = state.filterPlayer, fm = state.filterMonth, fy = state.year;
+    return state.matches.filter((m) =>
+      (!fy || yearOf(m.date) === fy) && (!fp || matchHasPlayer(m, fp)) && (!fm || monthKey(m.date) === fm));
+  }
+
   function renderMatches() {
     const fp = state.filterPlayer, fm = state.filterMonth;
-    const list = state.matches.filter((m) => (!fp || matchHasPlayer(m, fp)) && (!fm || monthKey(m.date) === fm));
+    const list = filteredMatches();
+    const shown = list.slice(0, state.visibleCount);
 
-    $("#matches-list").innerHTML = list.length ? list.map((m) =>
-      '<article class="match-card" data-match-id="' + esc(m.matchId) + '">' +
-      '<div class="mc-head"><span class="mc-date">' + fmtDate(m.date) + "<small>" + weekday(m.date) + "</small></span>" +
-      '<span class="mc-id" title="מזהה משחק">#' + esc(m.matchId) + "</span></div>" +
-      '<div class="mc-body">' + teamHtml(m, "winners", true) + scoreHtml(m) + teamHtml(m, "losers", false) + "</div></article>"
-    ).join("") : '<div class="empty">לא נמצאו משחקים עבור הסינון שנבחר.</div>';
+    $("#matches-list").innerHTML = list.length ? shown.map(matchCard).join("")
+      : '<div class="empty">לא נמצאו משחקים עבור הסינון שנבחר.</div>';
 
-    $("#match-counter").textContent = "מוצגים " + list.length + " מתוך " + state.matches.length + " משחקים";
+    const scopeTotal = matchesInYear(state.year).length;
+    $("#match-counter").textContent = "מציג " + shown.length + " מתוך " + list.length + " משחקים" +
+      (list.length !== scopeTotal ? " (מתוך " + scopeTotal + " ב" + (state.year ? "שנת " + state.year : "כל השנים") + ")" : "");
 
-    // chips / selects sync
+    const more = $("#more-wrap");
+    if (list.length > shown.length) {
+      more.hidden = false;
+      $("#more-count").textContent = "מציג " + shown.length + " מתוך " + list.length + " משחקים";
+      $("#btn-more").textContent = "הצג עוד משחקים (" + Math.min(PAGE, list.length - shown.length) + ")";
+    } else {
+      more.hidden = true;
+    }
+
+    // chips (counts within selected year)
+    const chipPlayers = state.members
+      .filter((m) => statOf(m.hebrewName).games > 0)
+      .sort((a, b) => statOf(b.hebrewName).games - statOf(a.hebrewName).games);
+    if (fp && !chipPlayers.some((m) => m.hebrewName === fp)) {
+      const mem = state.byName.get(fp);
+      if (mem) chipPlayers.push(mem);
+    }
+    $("#player-chips").innerHTML = '<button type="button" class="chip" data-chip="">הכל</button>' +
+      chipPlayers.map((m) => '<button type="button" class="chip" data-chip="' + esc(m.hebrewName) + '">' +
+        esc(m.hebrewName) + " <small>(" + statOf(m.hebrewName).games + ")</small></button>").join("");
+
     document.querySelectorAll("#player-chips .chip").forEach((c) => c.classList.toggle("active", c.dataset.chip === fp));
     $("#player-select").value = fp;
     $("#month-select").value = fm;
 
     const banner = $("#filter-banner");
     if (fp) {
-      const s = state.stats.get(fp) || { w: 0, l: 0, games: 0, impact: 0 };
+      const s = statOf(fp);
       const mem = state.byName.get(fp);
       banner.hidden = false;
-      banner.innerHTML = '<div>🔎 מסונן לפי שחקן: <strong>' + esc(fp) + "</strong></div>" +
+      banner.innerHTML = '<div>🔎 מסונן לפי שחקן: <strong>' + esc(fp) + "</strong> · " + esc(yearLabel()) + "</div>" +
         '<button type="button" class="btn-clear" id="clear-filter">✕ נקה סינון</button>' +
         '<div class="fb-meta">' + (mem ? "דירוג זוגות " + rating3(mem.doubles) + " · " : "") +
         (s.games ? s.games + " משחקים · " + s.w + " ניצחונות, " + s.l + " הפסדים · שינוי מצטבר " + signed(s.impact)
-          : "אין משחקים רשומים בתקופה") + "</div>";
+          : "אין משחקים רשומים ב" + yearLabel()) + "</div>";
     } else {
       banner.hidden = true;
       banner.innerHTML = "";
@@ -273,23 +405,26 @@
 
   function setPlayerFilter(name, goToMatches) {
     state.filterPlayer = name || "";
+    state.visibleCount = PAGE;
     renderMatches();
     if (goToMatches) showTab("matches");
   }
 
   /* ---------- Trends ---------- */
   function renderHighlights() {
-    const active = activePlayers().map((m) => ({ m, s: state.stats.get(m.hebrewName) }));
+    const active = activePlayers().map((m) => ({ m, s: statOf(m.hebrewName) }));
+    $("#hl-title").textContent = "הישגים · " + yearLabel();
     const gainers = active.slice().sort((a, b) => b.s.impact - a.s.impact).slice(0, 3);
     const winLeaders = active.filter((x) => x.s.games >= 5)
       .sort((a, b) => (b.s.w / b.s.games) - (a.s.w / a.s.games) || b.s.games - a.s.games).slice(0, 3);
     const mostActive = active.slice().sort((a, b) => b.s.games - a.s.games).slice(0, 3);
     const li = (rows, val) => rows.map((x) => "<li><span class=\"n\">" + esc(x.m.hebrewName) + '</span><span class="v">' + val(x) + "</span></li>").join("");
-    $("#highlights").innerHTML =
+    $("#highlights").innerHTML = active.length ?
       '<div class="hl"><h3>🚀 העלייה הגדולה בדירוג</h3><ol>' + li(gainers, (x) => impactPill(x.s.impact)) + "</ol></div>" +
       '<div class="hl"><h3>🏅 אחוז הניצחון הגבוה <small style="font-weight:600;color:var(--muted)">(5+ משחקים)</small></h3><ol>' +
-        li(winLeaders, (x) => Math.round((x.s.w / x.s.games) * 100) + "% (" + x.s.w + "–" + x.s.l + ")") + "</ol></div>" +
-      '<div class="hl"><h3>🔥 השחקנים הפעילים ביותר</h3><ol>' + li(mostActive, (x) => x.s.games + " משחקים") + "</ol></div>";
+        li(winLeaders, (x) => Math.round((x.s.w / x.s.games) * 100) + "% (" + x.s.w + " נ׳ · " + x.s.l + " ה׳)") + "</ol></div>" +
+      '<div class="hl"><h3>🔥 השחקנים הפעילים ביותר</h3><ol>' + li(mostActive, (x) => x.s.games + " משחקים") + "</ol></div>"
+      : '<div class="empty">אין משחקים ב' + esc(yearLabel()) + ".</div>";
   }
 
   function niceStep(range, target) {
@@ -322,7 +457,6 @@
       out += '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '" stroke="' + (zero ? "#94a3b8" : "#e5e7eb") + '" stroke-width="' + (zero ? 1.4 : 1) + '"' + (zero ? "" : ' stroke-dasharray="3 3"') + "/>";
       out += '<text x="' + (padL - 6) + '" y="' + (y + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#64748b" font-family="Heebo, Arial">' + (zero ? "0" : (v > 0 ? "+" : "−") + Math.abs(v).toFixed(step < 0.01 ? 3 : step < 0.1 ? 2 : 1)) + "</text>";
     }
-    // x ticks: session dates
     (opts.xTicks || []).forEach((t) => {
       const x = X(t.x);
       out += '<line x1="' + x.toFixed(1) + '" x2="' + x.toFixed(1) + '" y1="' + padT + '" y2="' + (H - padB) + '" stroke="#f1f5f9"/>';
@@ -334,7 +468,8 @@
       const d = pts.map((p, i) => (i ? "L" : "M") + X(p.x).toFixed(1) + " " + Y(p.y).toFixed(1)).join(" ");
       out += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2.4) + '" stroke-linejoin="round" stroke-linecap="round"/>';
       s.points.forEach((p) => {
-        out += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (s.dot || 3) + '" fill="' + (p.fill || "#fff") + '" stroke="' + (p.stroke || s.color) + '" stroke-width="1.8">' +
+        out += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="' + (p.missing ? (s.dot || 3) + 0.6 : (s.dot || 3)) + '" fill="' + (p.missing ? "#fff" : (p.fill || "#fff")) + '" stroke="' + (p.missing ? "#94a3b8" : (p.stroke || s.color)) + '" stroke-width="1.8"' +
+          (p.missing ? ' stroke-dasharray="2 1.5"' : "") + ">" +
           (p.title ? "<title>" + esc(p.title) + "</title>" : "") + "</circle>";
       });
     });
@@ -342,8 +477,19 @@
     return out;
   }
 
-  function sessionDates() {
-    return Array.from(new Set(state.matches.map((m) => m.date))).sort();
+  function sessionDates(list) {
+    return Array.from(new Set(list.map((m) => m.date))).sort();
+  }
+  function thin(arr, max) {
+    if (arr.length <= max) return arr;
+    const step = Math.ceil(arr.length / max);
+    const out = arr.filter((_, i) => i % step === 0);
+    if (out[out.length - 1] !== arr[arr.length - 1]) out.push(arr[arr.length - 1]);
+    return out;
+  }
+
+  function chronoInYear() {
+    return state.year ? state.chrono.filter((m) => yearOf(m.date) === state.year) : state.chrono;
   }
 
   function renderAllChart() {
@@ -351,35 +497,35 @@
     if (!el.clientWidth && el.offsetParent === null) return; // hidden
     const width = Math.max(300, Math.round(el.clientWidth || 340));
     const mobile = width < 560;
-    const dates = sessionDates();
+    const chrono = chronoInYear();
+    const dates = sessionDates(chrono);
     const active = activePlayers();
-    // x = chronological game index across all matches (1..N)
-    const chrono = state.matches.slice().reverse();
     const xOf = new Map();
     chrono.forEach((m, i) => xOf.set(m.matchId, i + 1));
     const series = active.map((m, i) => {
-      const s = state.stats.get(m.hebrewName);
+      const s = statOf(m.hebrewName);
       return {
         name: m.hebrewName,
         color: SERIES_COLORS[i % SERIES_COLORS.length],
         points: s.history.map((h) => ({
-          x: xOf.get(h.match.matchId), y: h.cum,
-          title: m.hebrewName + " · " + fmtDate(h.date) + " · " + signed(h.impact) + " · מצטבר " + signed(h.cum)
+          x: xOf.get(h.match.matchId), y: h.cum, missing: h.missing,
+          title: m.hebrewName + " · " + fmtDate(h.date) + " · " + (h.missing ? "אין נתון השפעה" : signed(h.impact)) + " · מצטבר " + signed(h.cum)
         })),
         final: s.impact
       };
     }).filter((s) => !state.hiddenSeries.has(s.name));
-    const xTicks = dates.map((d) => {
+    const tickDates = thin(dates, mobile ? 6 : 12);
+    const xTicks = tickDates.map((d) => {
       const first = chrono.findIndex((m) => m.date === d) + 1;
-      return { x: first - 0.5, label: mobile ? fmtDate(d).slice(0, 5) : fmtDate(d) };
+      return { x: first - 0.5, label: fmtDate(d).slice(0, 5) };
     });
-    el.innerHTML = lineChart(series, {
+    el.innerHTML = chrono.length ? lineChart(series, {
       width, height: mobile ? 260 : 380, xMax: chrono.length + 0.5, xTicks,
-      tickFont: mobile ? 9 : 11, xTitle: "משחקים לפי סדר כרונולוגי (קווים אנכיים = תחילת מפגש)", label: "שינוי דירוג מצטבר לשחקנים פעילים"
-    });
+      tickFont: mobile ? 9 : 11, xTitle: "משחקים לפי סדר כרונולוגי · " + yearLabel() + " (קווים אנכיים = תחילת מפגש)", label: "שינוי דירוג מצטבר לשחקנים פעילים"
+    }) : '<div class="empty">אין משחקים ב' + esc(yearLabel()) + ".</div>";
     $("#legend-all").innerHTML = active.map((m, i) => {
       const n = m.hebrewName;
-      const s = state.stats.get(n);
+      const s = statOf(n);
       return '<button type="button" class="lg' + (state.hiddenSeries.has(n) ? " off" : "") + '" data-series="' + esc(n) + '">' +
         '<span class="sw" style="background:' + SERIES_COLORS[i % SERIES_COLORS.length] + '"></span>' + esc(n) +
         ' <span class="impact ' + impactClass(s.impact) + '" style="font-size:.74rem">' + signed(s.impact) + "</span></button>";
@@ -390,41 +536,48 @@
     const el = $("#chart-player");
     const name = state.trendPlayer;
     if (!name || (!el.clientWidth && el.offsetParent === null)) return;
-    const s = state.stats.get(name);
+    const s = statOf(name);
     const width = Math.max(300, Math.round(el.clientWidth || 340));
     const mobile = width < 560;
     const points = s.history.map((h, i) => ({
-      x: i + 1, y: h.cum,
-      fill: h.won ? "#16a34a" : "#dc2626", stroke: h.won ? "#166534" : "#991b1b",
-      title: "#" + (i + 1) + " · " + fmtDate(h.date) + " · " + (h.won ? "ניצחון" : "הפסד") + " · " + signed(h.impact) + " · מצטבר " + signed(h.cum)
+      x: i + 1, y: h.cum, missing: h.missing,
+      fill: h.missing ? "#fff" : (h.won ? "#16a34a" : "#dc2626"),
+      stroke: h.won ? "#166534" : "#991b1b",
+      title: "#" + (i + 1) + " · " + fmtDate(h.date) + " · " + (h.won ? "ניצחון" : "הפסד") + " · " +
+        (h.missing ? "אין נתון השפעה" : signed(h.impact)) + " · מצטבר " + signed(h.cum)
     }));
     const ticks = [];
-    const every = mobile ? Math.ceil(s.games / 6) : Math.ceil(s.games / 12);
+    const every = Math.max(1, mobile ? Math.ceil(s.games / 6) : Math.ceil(s.games / 12));
     s.history.forEach((h, i) => {
       const newDate = i === 0 || h.date !== s.history[i - 1].date;
-      if (newDate || (i + 1) % Math.max(1, every) === 0) {
-        if (!ticks.length || (i + 1) - ticks[ticks.length - 1].x >= Math.max(1, every) * 0.8 || newDate && (i + 1) - ticks[ticks.length - 1].x >= 2) {
-          ticks.push({ x: i + 1, label: newDate ? fmtDate(h.date).slice(0, 5) : String(i + 1) });
-        }
+      if (i === 0 || i === s.history.length - 1 || (newDate && ticks.length && (i + 1) - ticks[ticks.length - 1].x >= every) ||
+          (!newDate && (i + 1) % every === 0 && ticks.length && (i + 1) - ticks[ticks.length - 1].x >= every)) {
+        ticks.push({ x: i + 1, label: newDate || i === 0 ? fmtDate(h.date).slice(0, 5) : String(i + 1) });
       }
     });
     el.innerHTML = s.games ? lineChart([{ name, color: "#0f5132", points, dot: mobile ? 3.2 : 4, width: 2.6 }], {
       width, height: mobile ? 250 : 340, xMax: s.games + 0.5, xTicks: ticks,
-      tickFont: mobile ? 9 : 11, xTitle: "מספר משחק (ירוק = ניצחון, אדום = הפסד)", label: "התקדמות מצטברת של " + name
-    }) : '<div class="empty">אין משחקים לשחקן זה בתקופה.</div>';
+      tickFont: mobile ? 9 : 11, xTitle: "מספר משחק (ירוק = ניצחון, אדום = הפסד) · " + yearLabel(), label: "התקדמות מצטברת של " + name
+    }) : '<div class="empty">אין משחקים לשחקן זה ב' + esc(yearLabel()) + ".</div>";
 
     const mem = state.byName.get(name);
     $("#player-trend-summary").innerHTML = s.games ?
       '<span class="pts">דירוג נוכחי: <bdi>' + rating3(mem && mem.doubles) + "</bdi></span>" +
+      '<span class="pts">' + esc(yearLabel()) + "</span>" +
       '<span class="pts">משחקים: ' + s.games + "</span>" +
       '<span class="pts">' + s.w + " ניצחונות · " + s.l + " הפסדים</span>" +
-      '<span class="pts">שינוי מצטבר: ' + impactPill(s.impact) + "</span>" : "";
+      '<span class="pts">שינוי מצטבר: ' + impactPill(s.impact) + "</span>" +
+      (s.missing ? '<span class="pts">' + s.missing + " משחקים ללא נתון השפעה</span>" : "") : "";
 
     $("#progression-list").innerHTML = s.history.slice().reverse().map((h, idx) => {
       const num = s.history.length - idx;
-      return '<div class="prog-row"><span class="pd">' + fmtDate(h.date) + '</span>' +
-        '<span class="pp"><span class="' + (h.won ? "res-w" : "res-l") + '">' + (h.won ? "נ׳" : "ה׳") + "</span> עם " + esc(h.partner || "—") + " נגד " + esc(h.opponents.join(" ו")) + "</span>" +
-        impactPill(h.impact) + '<span class="pc" title="מצטבר">Σ ' + signed(h.cum) + "</span></div>";
+      const singles = h.match.matchType === "singles";
+      const who = singles ? "יחידים נגד " + esc(h.opponents.join(" ו"))
+        : "עם " + esc(h.partner || "—") + " נגד " + esc(h.opponents.join(" ו"));
+      return '<div class="prog-row"><span class="pd"><bdi>#' + num + "</bdi> " + fmtDate(h.date) + '</span>' +
+        '<span class="pp"><span class="' + (h.won ? "res-w" : "res-l") + '">' + (h.won ? "נ׳" : "ה׳") + "</span> " + who + "</span>" +
+        (h.missing ? '<span class="impact neu" title="אין נתון השפעה ב-DUPR">—</span>' : impactPill(h.impact)) +
+        '<span class="pc" title="מצטבר">Σ ' + signed(h.cum) + "</span></div>";
     }).join("");
   }
 
@@ -446,12 +599,20 @@
       "<ul><li><strong>דירוג היריבים והשותף:</strong> ניצחון על זוג חזק מהצפוי מעלה את הדירוג יותר, והפסד לזוג חלש מהצפוי מוריד אותו יותר.</li>" +
       "<li><strong>הפרש התוצאה:</strong> ניצחון בהפרש גדול מהצפוי מחזק את ההשפעה החיובית; ניצחון בהפרש קטן מהצפוי עשוי להשפיע פחות.</li>" +
       "<li><strong>אמינות:</strong> ככל שהאמינות נמוכה יותר, הדירוג זז יותר בכל משחק.</li></ul>" +
-      "<p>לכן ייתכן ששחקן ינצח ובכל זאת יקבל השפעה שלילית קטנה, אם הניצחון היה צפוי ובהפרש קטן מהצפוי.</p></div>";
+      "<p>לכן ייתכן ששחקן ינצח ובכל זאת יקבל השפעה שלילית קטנה, אם הניצחון היה צפוי ובהפרש קטן מהצפוי.</p>" +
+      "<p>סימן <strong>—</strong> ליד שחקן פירושו ש-DUPR לא מציג נתון השפעה עבורו במשחק הזה; הניצחון או ההפסד עדיין נספרים.</p></div>" +
+      '<div class="ex"><h3>📊 ניצחונות והפסדים במועדון</h3>' +
+      "<p>הניצחונות וההפסדים בכרטיסי השחקנים נספרים מכל משחקי מועדון כפר הרואה שנרשמו ב-DUPR מההתחלה, כולל משחקי יחידים. השורה ״סה״כ ב-DUPR״ מציגה את המאזן הכללי של השחקן בכל משחקיו ב-DUPR, כולל משחקים מחוץ למועדון. הדירוג עצמו הוא הדירוג הכללי העדכני, שמושפע גם ממשחקים חיצוניים.</p></div>";
   }
 
   /* ---------- Events ---------- */
   function bindEvents() {
     document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+    document.querySelectorAll(".year-filter").forEach((box) => box.addEventListener("click", (e) => {
+      const b = e.target.closest(".ypill");
+      if (b) setYear(b.dataset.year);
+    }));
 
     $("#standings-list").addEventListener("click", (e) => {
       const card = e.target.closest(".player-card");
@@ -462,7 +623,9 @@
       if (c) setPlayerFilter(c.dataset.chip, false);
     });
     $("#player-select").addEventListener("change", (e) => setPlayerFilter(e.target.value, false));
-    $("#month-select").addEventListener("change", (e) => { state.filterMonth = e.target.value; renderMatches(); });
+    $("#month-select").addEventListener("change", (e) => { state.filterMonth = e.target.value; state.visibleCount = PAGE; renderMatches(); });
+    $("#btn-more").addEventListener("click", () => { state.visibleCount += PAGE; renderMatches(); });
+    $("#btn-all").addEventListener("click", () => { state.visibleCount = Infinity; renderMatches(); });
     $("#filter-banner").addEventListener("click", (e) => {
       if (e.target.closest("#clear-filter")) setPlayerFilter("", false);
     });
@@ -488,6 +651,8 @@
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       prepare(data);
+      state.vstats = computeStats(state.year);
+      renderYearFilters();
       renderKpis();
       renderStandings();
       setupFilters();
@@ -499,6 +664,7 @@
       const hash = (location.hash || "").replace("#", "");
       showTab(["standings", "matches", "trends"].includes(hash) ? hash : "standings", { keepScroll: true });
       window.__duprReady = true;
+      window.__duprState = () => ({ year: state.year, years: state.years.slice(), filterPlayer: state.filterPlayer, filterMonth: state.filterMonth });
     } catch (err) {
       console.error("DUPR data load failed:", err);
       status.classList.add("error");

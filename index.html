@@ -67,9 +67,10 @@
 
     <section class="panel" id="panel-standings" role="tabpanel" aria-labelledby="tab-standings">
       <div class="kpi-strip" id="kpi-strip"></div>
+      <div class="year-filter" data-year-scope="standings" role="group" aria-label="סינון לפי שנים"><span class="yf-label">סינון לפי שנים</span><div class="year-pills"></div><bdi class="yf-info"></bdi></div>
       <div class="section-head">
         <h2>דירוג שחקני המועדון</h2>
-        <p class="hint">ממוין לפי דירוג DUPR זוגות נוכחי · לחצו על שחקן לצפייה בכל המשחקים שלו</p>
+        <p class="hint">ממוין לפי דירוג DUPR זוגות נוכחי · ניצחונות והפסדים במשחקי המועדון · לחצו על שחקן לצפייה בכל המשחקים שלו</p>
       </div>
       <div class="standings" id="standings-list"></div>
     </section>
@@ -77,6 +78,7 @@
     <section class="panel" id="panel-matches" role="tabpanel" aria-labelledby="tab-matches" hidden>
       <div id="filter-banner" class="filter-banner" hidden></div>
       <div class="filters card">
+        <div class="year-filter" data-year-scope="matches" role="group" aria-label="סינון לפי שנים"><span class="yf-label">סינון לפי שנים</span><div class="year-pills"></div><bdi class="yf-info"></bdi></div>
         <div class="filter-row">
           <span class="filter-label">שחקנים פעילים:</span>
           <div class="chips" id="player-chips"></div>
@@ -94,10 +96,18 @@
         </div>
       </div>
       <div class="matches" id="matches-list"></div>
+      <div class="more-wrap" id="more-wrap" hidden>
+        <div class="more-count" id="more-count" aria-live="polite"></div>
+        <div class="more-btns">
+          <button type="button" class="btn-more" id="btn-more">הצג עוד משחקים</button>
+          <button type="button" class="btn-more secondary" id="btn-all">הצג הכל</button>
+        </div>
+      </div>
     </section>
 
     <section class="panel" id="panel-trends" role="tabpanel" aria-labelledby="tab-trends" hidden>
-      <div class="section-head"><h2>הישגי התקופה</h2></div>
+      <div class="year-filter" data-year-scope="trends" role="group" aria-label="סינון לפי שנים"><span class="yf-label">סינון לפי שנים</span><div class="year-pills"></div><bdi class="yf-info"></bdi></div>
+      <div class="section-head"><h2 id="hl-title">הישגי התקופה</h2></div>
       <div class="highlights" id="highlights"></div>
 
       <div class="section-head"><h2>שינוי דירוג מצטבר – שחקנים פעילים</h2>
