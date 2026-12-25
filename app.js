@@ -490,11 +490,11 @@
     const winLeaders = active.filter((x) => x.s.games >= 5)
       .sort((a, b) => (b.s.w / b.s.games) - (a.s.w / a.s.games) || b.s.games - a.s.games).slice(0, 3);
     const mostActive = active.slice().sort((a, b) => b.s.games - a.s.games).slice(0, 3);
-    const li = (rows, val) => rows.map((x) => "<li><span class=\"n\">" + esc(x.m.hebrewName) + '</span><span class="v">' + val(x) + "</span></li>").join("");
+    const li = (rows, val, vcls) => rows.map((x) => "<li><span class=\"n\">" + esc(x.m.hebrewName) + '</span><span class="v' + (vcls ? " " + vcls : "") + '">' + val(x) + "</span></li>").join("");
     $("#highlights").innerHTML = active.length ?
       '<div class="hl"><h3>🚀 העלייה הגדולה בדירוג</h3><ol>' + li(gainers, (x) => impactPill(x.s.impact)) + "</ol></div>" +
       '<div class="hl"><h3>🏅 אחוז הניצחון הגבוה <small style="font-weight:600;color:var(--muted)">(5+ משחקים)</small></h3><ol>' +
-        li(winLeaders, (x) => Math.round((x.s.w / x.s.games) * 100) + "% (" + x.s.w + " נ׳ · " + x.s.l + " ה׳)") + "</ol></div>" +
+        li(winLeaders, (x) => '<bdi dir="ltr">' + Math.round((x.s.w / x.s.games) * 100) + "%</bdi> (" + x.s.w + " ניצחונות · " + x.s.l + " הפסדים)", "wl-text") + "</ol></div>" +
       '<div class="hl"><h3>🔥 השחקנים הפעילים ביותר</h3><ol>' + li(mostActive, (x) => x.s.games + " משחקים") + "</ol></div>"
       : '<div class="empty">אין משחקים ב' + esc(yearLabel()) + ".</div>";
   }

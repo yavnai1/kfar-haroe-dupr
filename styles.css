@@ -255,6 +255,9 @@ select {
 .hl li::before { content: counter(hl); flex: 0 0 22px; height: 22px; border-radius: 50%; background: var(--green-50); color: var(--green-800); font-weight: 800; font-size: .75rem; display: grid; place-items: center; }
 .hl li .n { flex: 1 1 auto; font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
 .hl li .v { font-weight: 800; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+/* Win-rate highlight mixes Hebrew labels with numbers: render RTL so "124 ניצחונות · 75 הפסדים" reads correctly.
+   Numeric-only values (rating deltas, match counts) keep direction: ltr above. */
+.hl li .v.wl-text { direction: rtl; white-space: normal; text-align: left; }
 
 .chart-card { padding: 12px; }
 .chart-wrap { width: 100%; min-width: 0; }
