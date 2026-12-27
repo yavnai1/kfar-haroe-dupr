@@ -2,7 +2,7 @@
  "clubName": "מועדון פיקלבול כפר הרואה",
  "clubNameEn": "Kfar Haroe Club",
  "clubId": "4358185670",
- "updatedAt": "2026-12-22T08:23:41+02:00",
+ "updatedAt": "2026-12-27T07:30:10+02:00",
  "period": "ספטמבר 2023 – דצמבר 2026 (כל המשחקים)",
  "playerNames": {
   "Yaron Keren": "ירון קרן",
@@ -67,15 +67,15 @@
    "name": "shimon keinan",
    "hebrewName": "שמעון קינן",
    "duprId": "2PV24R",
-   "doubles": 3.528,
+   "doubles": 3.545,
    "reliability": 80,
    "singles": 3.735,
    "overallDupWL": {
-    "wins": 79,
-    "losses": 54
+    "wins": 82,
+    "losses": 56
    },
-   "lastMatchDate": "2026-12-19",
-   "lastClubMatchDate": "2026-12-19"
+   "lastMatchDate": "2026-12-26",
+   "lastClubMatchDate": "2026-12-26"
   },
   {
    "name": "Michael Zuckerman",
@@ -95,15 +95,15 @@
    "name": "Ido Yavnai",
    "hebrewName": "עידו יבנאי",
    "duprId": "MY5JWL",
-   "doubles": 3.497,
+   "doubles": 3.48,
    "reliability": 100,
    "singles": 3.904,
    "overallDupWL": {
-    "wins": 140,
-    "losses": 92
+    "wins": 142,
+    "losses": 95
    },
-   "lastMatchDate": "2026-12-19",
-   "lastClubMatchDate": "2026-12-19"
+   "lastMatchDate": "2026-12-26",
+   "lastClubMatchDate": "2026-12-26"
   },
   {
    "name": "Adrian Davidson",
@@ -123,15 +123,15 @@
    "name": "Yoram Vlad",
    "hebrewName": "יורם ולד",
    "duprId": "9PZGZR",
-   "doubles": 3.156,
+   "doubles": 3.126,
    "reliability": 100,
    "singles": 3.482,
    "overallDupWL": {
-    "wins": 143,
-    "losses": 141
+    "wins": 145,
+    "losses": 144
    },
-   "lastMatchDate": "2026-12-19",
-   "lastClubMatchDate": "2026-12-19"
+   "lastMatchDate": "2026-12-26",
+   "lastClubMatchDate": "2026-12-26"
   },
   {
    "name": "Sarel Arusi",
@@ -193,15 +193,15 @@
    "name": "Noam Fishman",
    "hebrewName": "נועם פישמן",
    "duprId": "Q9M7Y4",
-   "doubles": 2.701,
+   "doubles": 2.731,
    "reliability": 80,
    "singles": null,
    "overallDupWL": {
-    "wins": 34,
-    "losses": 88
+    "wins": 37,
+    "losses": 90
    },
-   "lastMatchDate": "2026-12-19",
-   "lastClubMatchDate": "2026-12-19"
+   "lastMatchDate": "2026-12-26",
+   "lastClubMatchDate": "2026-12-26"
   },
   {
    "name": "alex khayat",
@@ -233,6 +233,141 @@
   }
  ],
  "matches": [
+  {
+   "matchId": "7D49KQRP9",
+   "date": "2026-12-26",
+   "matchType": "doubles",
+   "eventName": "כפר הרואה 26/12/26",
+   "winners": [
+    "יורם ולד",
+    "עידו יבנאי"
+   ],
+   "losers": [
+    "נועם פישמן",
+    "שמעון קינן"
+   ],
+   "winnerScores": [
+    16
+   ],
+   "loserScores": [
+    14
+   ],
+   "impacts": {
+    "יורם ולד": 0.0,
+    "עידו יבנאי": 0.0,
+    "נועם פישמן": 0.0,
+    "שמעון קינן": 0.0
+   },
+   "isClubMatch": true
+  },
+  {
+   "matchId": "9P2DDPPQV",
+   "date": "2026-12-26",
+   "matchType": "doubles",
+   "eventName": "כפר הרואה 26/12/26",
+   "winners": [
+    "שמעון קינן",
+    "נועם פישמן"
+   ],
+   "losers": [
+    "יורם ולד",
+    "עידו יבנאי"
+   ],
+   "winnerScores": [
+    16
+   ],
+   "loserScores": [
+    14
+   ],
+   "impacts": {
+    "שמעון קינן": 0.008,
+    "נועם פישמן": 0.008,
+    "יורם ולד": -0.008,
+    "עידו יבנאי": -0.008
+   },
+   "isClubMatch": true
+  },
+  {
+   "matchId": "EGNV97ZRM",
+   "date": "2026-12-26",
+   "matchType": "doubles",
+   "eventName": "כפר הרואה 26/12/26",
+   "winners": [
+    "יורם ולד",
+    "שמעון קינן"
+   ],
+   "losers": [
+    "נועם פישמן",
+    "עידו יבנאי"
+   ],
+   "winnerScores": [
+    15
+   ],
+   "loserScores": [
+    12
+   ],
+   "impacts": {
+    "יורם ולד": 0.002,
+    "שמעון קינן": 0.002,
+    "נועם פישמן": -0.002,
+    "עידו יבנאי": -0.002
+   },
+   "isClubMatch": true
+  },
+  {
+   "matchId": "KOG9L6VKK",
+   "date": "2026-12-26",
+   "matchType": "doubles",
+   "eventName": "כפר הרואה 26/12/26",
+   "winners": [
+    "נועם פישמן",
+    "עידו יבנאי"
+   ],
+   "losers": [
+    "שמעון קינן",
+    "יורם ולד"
+   ],
+   "winnerScores": [
+    16
+   ],
+   "loserScores": [
+    14
+   ],
+   "impacts": {
+    "נועם פישמן": 0.009,
+    "עידו יבנאי": 0.009,
+    "שמעון קינן": -0.009,
+    "יורם ולד": -0.009
+   },
+   "isClubMatch": true
+  },
+  {
+   "matchId": "ODP29J2ME",
+   "date": "2026-12-26",
+   "matchType": "doubles",
+   "eventName": "כפר הרואה 26/12/26",
+   "winners": [
+    "נועם פישמן",
+    "שמעון קינן"
+   ],
+   "losers": [
+    "עידו יבנאי",
+    "יורם ולד"
+   ],
+   "winnerScores": [
+    15
+   ],
+   "loserScores": [
+    10
+   ],
+   "impacts": {
+    "נועם פישמן": 0.016,
+    "שמעון קינן": 0.016,
+    "עידו יבנאי": -0.016,
+    "יורם ולד": -0.016
+   },
+   "isClubMatch": true
+  },
   {
    "matchId": "4L7K5ZGLM",
    "date": "2026-12-19",
